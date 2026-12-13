@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/localpolicy"
 	"net/http"
 	"os"
 	"strings"
@@ -321,6 +322,15 @@ func (s *Server) serveManagementControlPanel(c *gin.Context) {
 		return
 	}
 
+	if localpolicy.Enabled() {
+		data, err := os.ReadFile(filePath)
+		if err != nil || !localpolicy.Matches(data, localpolicy.PanelSHA256) {
+			c.AbortWithStatus(http.StatusServiceUnavailable)
+			return
+		}
+		c.Data(http.StatusOK, "text/html; charset=utf-8", data)
+		return
+	}
 	if _, err := os.Stat(filePath); err != nil {
 		if os.IsNotExist(err) {
 			// Synchronously ensure management.html is available with a detached context.

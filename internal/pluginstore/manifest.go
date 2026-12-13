@@ -2,6 +2,7 @@ package pluginstore
 
 import (
 	"fmt"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/localpolicy"
 	"net/url"
 	"strings"
 )
@@ -186,8 +187,8 @@ func validateManifestSourceURL(sourceURL string) error {
 	if errParse != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return fmt.Errorf("invalid source-url")
 	}
-	if parsed.Scheme != "https" && parsed.Scheme != "http" {
-		return fmt.Errorf("source-url must use http or https")
+	if parsed.Scheme != "https" && (localpolicy.Enabled() || parsed.Scheme != "http") {
+		return fmt.Errorf("unsupported source-url scheme")
 	}
 	if hasSensitiveQueryParameter(parsed) {
 		return fmt.Errorf("source-url contains sensitive query parameter")

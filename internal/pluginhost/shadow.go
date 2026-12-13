@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/localpolicy"
 	"io"
 	"os"
 	"path/filepath"
@@ -203,6 +204,15 @@ func acquireShadowCoordLock(sourceDir string, fallbackDir string, exclusive bool
 }
 
 func shadowCopyPluginToDirWithDigest(file pluginFile, dir string, size int64, digest string) (string, error) {
+	if localpolicy.Enabled() {
+		info, err := os.Lstat(file.Path)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 || file.ID != "expiring-quota-first" || len(digest) != 64 || digest != localpolicy.PluginSHA256 {
+			return "", errors.New("plugin does not match desktop build")
+		}
+		if err := checkDesktopOwner(file.Path); err != nil {
+			return "", err
+		}
+	}
 	source := filepath.Clean(file.Path)
 	ext := filepath.Ext(source)
 	target := shadowPluginPath(dir, file.ID, digest, ext)
@@ -246,6 +256,9 @@ func shadowCopyPluginToDirWithDigest(file pluginFile, dir string, size int64, di
 		return "", errClose
 	}
 	copiedDigest := hex.EncodeToString(hasher.Sum(nil))
+	if localpolicy.Enabled() && copiedDigest != localpolicy.PluginSHA256 {
+		return "", errors.New("plugin changed during copy")
+	}
 	target = shadowPluginPath(dir, file.ID, copiedDigest, ext)
 	if errPublish := publishShadowTempFile(tmpName, target, copiedSize, copiedDigest); errPublish != nil {
 		return "", errPublish

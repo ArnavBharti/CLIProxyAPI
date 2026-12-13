@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/localpolicy"
 	"io"
 	"net/url"
 	"os"
@@ -70,6 +71,7 @@ func shouldEnableExampleAPIKeySafeMode(cfg *config.Config, commandMode, tuiMode,
 // It parses command-line flags, loads configuration, and starts the appropriate
 // service based on the provided flags (login, codex-login, or server mode).
 func main() {
+	localpolicy.Desktop = "yes"
 	os.Exit(run())
 }
 

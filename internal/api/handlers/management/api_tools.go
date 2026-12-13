@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/localpolicy"
 	"io"
 	"net/http"
 	"net/url"
@@ -135,6 +136,29 @@ func (h *Handler) APICall(c *gin.Context) {
 
 	authIndex := firstNonEmptyString(body.AuthIndexSnake, body.AuthIndexCamel, body.AuthIndexPascal)
 	auth := h.authByIndex(authIndex)
+	if localpolicy.Enabled() {
+		if auth == nil || requestProxyURL != "" || body.Data != "" || !localpolicy.QuotaTarget(auth.Provider, method, urlStr) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		for k, v := range body.Header {
+			switch strings.ToLower(k) {
+			case "authorization":
+				if v != "Bearer $TOKEN$" {
+					c.AbortWithStatus(http.StatusForbidden)
+					return
+				}
+			case "anthropic-beta", "user-agent", "openai-beta", "originator", "chatgpt-account-id", "content-type", "accept", "accept-language":
+				if strings.Contains(v, "$TOKEN$") {
+					c.AbortWithStatus(http.StatusForbidden)
+					return
+				}
+			default:
+				c.AbortWithStatus(http.StatusForbidden)
+				return
+			}
+		}
+	}
 
 	reqHeaders := body.Header
 	if reqHeaders == nil {
@@ -212,6 +236,9 @@ func (h *Handler) APICall(c *gin.Context) {
 
 	httpClient := &http.Client{
 		Timeout: defaultAPICallTimeout,
+	}
+	if localpolicy.Enabled() {
+		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	httpClient.Transport = h.apiCallTransport(auth, requestProxyURL)
 

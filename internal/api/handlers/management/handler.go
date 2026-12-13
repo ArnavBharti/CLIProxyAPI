@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"fmt"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/localpolicy"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -372,8 +373,19 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 			provided = c.GetHeader("X-Management-Key")
 		}
 
+		if localpolicy.Enabled() && localClient && localpolicy.HubKey(provided) {
+			if !localpolicy.HubRead(c.Request.Method, c.Request.URL.Path) {
+				c.AbortWithStatus(http.StatusForbidden)
+				return
+			}
+			c.Next()
+			return
+		}
 		snapshot := h.managementAuthSnapshot()
-		allowed, statusCode, errMsg := h.authenticateManagementKey(snapshot, clientIP, localClient, provided)
+		allowed, statusCode, errMsg := true, http.StatusOK, ""
+		if !localpolicy.Enabled() || !localClient || !localpolicy.ConsoleKey(provided) {
+			allowed, statusCode, errMsg = h.authenticateManagementKey(snapshot, clientIP, localClient, provided)
+		}
 		if !allowed {
 			c.AbortWithStatusJSON(statusCode, gin.H{"error": errMsg})
 			return
